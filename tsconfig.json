@@ -13,7 +13,7 @@
     "noEmit": true,
     "allowJs": true,
     "checkJs": true,
-    "types": ["node", "vitest/globals"]
+    "types": ["node", "bun-types/vitest-globals"]
   },
   "include": ["src", "scripts", "*.ts"]
 }

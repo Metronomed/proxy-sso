@@ -13,6 +13,7 @@ import { verifyProxyIdentity, type HeaderReader } from "./verify.js";
 let localKeys: JWTVerifyGetKey | null = null;
 const createRemoteJWKSetMock = vi.fn();
 
+// oxlint-disable-next-line typescript/no-floating-promises -- hoisted; Bun awaits it before the tests
 vi.mock("jose", async (importOriginal) => {
   const actual = await importOriginal<typeof import("jose")>();
   return {
