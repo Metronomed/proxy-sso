@@ -1,6 +1,6 @@
 {
   "name": "@metronomed/proxy-sso",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Shared auth-proxy SSO code for self-hosted apps behind Cloudflare Access or Pomerium",
   "keywords": [
     "sso",
