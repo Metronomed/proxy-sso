@@ -19,7 +19,9 @@ describe("cloudflareAccess", () => {
     expect(() => cloudflareAccess({ team: "myteam.cloudflareaccess.com", audience: "a" })).toThrow(
       "bare team name",
     );
-    expect(() => cloudflareAccess({ team: "https://myteam", audience: "a" })).toThrow();
+    expect(() => cloudflareAccess({ team: "https://myteam", audience: "a" })).toThrow(
+      "bare team name",
+    );
   });
 
   it("rejects a missing audience", () => {
@@ -46,7 +48,7 @@ describe("pomerium", () => {
 
   it("rejects a URL in place of a host", () => {
     expect(() => pomerium({ host: "https://app.example.com" })).toThrow("bare hostname");
-    expect(() => pomerium({ host: "app.example.com/path" })).toThrow();
-    expect(() => pomerium({ host: "" })).toThrow();
+    expect(() => pomerium({ host: "app.example.com/path" })).toThrow("bare hostname");
+    expect(() => pomerium({ host: "" })).toThrow("bare hostname");
   });
 });
