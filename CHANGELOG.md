@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `dist/` holds one bundled file each for `./server` and `./web`, built by Bun, instead of one per source file. Exports and types are unchanged.
+
 ## [1.0.2] - 2026-12-19
 
 ### Changed
