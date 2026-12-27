@@ -48,6 +48,8 @@ const otherProxyConfig: IProxyAuthConfig = {
 };
 ```
 
+`jwksUrl` must be `https`; plain `http` is accepted for `localhost` only. Anything else is refused like a missing value.
+
 Add a unique, nullable `proxy_sub` column to the users table and implement the store. This example uses Drizzle with a synchronous SQLite driver; with an async one, `await` each query.
 
 ```ts
@@ -87,7 +89,8 @@ The store must:
 
 - include deactivated accounts in lookups;
 - store emails lowercased and unique across all accounts;
-- keep `proxy_sub` unique. Two concurrent links of one identity hit that constraint, so `linkProxyAccount` can reject.
+- keep `proxy_sub` unique. Two concurrent links of one identity hit that constraint, so `linkProxyAccount` can reject;
+- link active accounts only. `linkProxyAccount` doesn't load the account, so refuse a deactivated account's login before calling it, or add the check to `linkSubIfUnlinked`'s `where`.
 
 Then wire up the auth routes:
 
@@ -100,7 +103,7 @@ Then wire up the auth routes:
 | Unlink (optional, admin) | `unlinkProxyAccount`; the next password login links again.                                                                  |
 | Startup                  | `logProxyAuthStatus(proxyConfig, console)`.                                                                                 |
 
-`getSessionUser` and `startSession` below stand in for the app's session code.
+`getSessionUser` and `startSession` below stand in for the app's session code. `toPublicUser` stands in for picking the fields the browser may see: `account` is the whole users row, password hash included.
 
 Express:
 
@@ -114,7 +117,7 @@ app.get("/auth/me", async (req, res) => {
   if (!account) return res.status(401).json({ error: "Not signed in" });
 
   startSession(res, account.id);
-  return res.json({ user: account });
+  return res.json({ user: toPublicUser(account) });
 });
 ```
 
@@ -130,24 +133,31 @@ app.get("/auth/me", async (c) => {
   if (!account) return c.json({ error: "Not signed in" }, 401);
 
   startSession(c, account.id);
-  return c.json({ user: account });
+  return c.json({ user: toPublicUser(account) });
 });
 ```
 
-Password login:
+Password login, once the password checks out and the account is known to be active. A link that fails must not fail the login:
 
 ```ts
 const identity = await verifyProxyIdentity(proxyConfig, (name) => c.req.header(name));
-if (identity) await linkProxyAccount(proxyAccounts, account.id, identity);
+if (identity) {
+  try {
+    await linkProxyAccount(proxyAccounts, account.id, identity);
+  } catch (err) {
+    console.warn("Couldn't link the proxy identity", err);
+  }
+}
 ```
 
 ## How it decides who you are
 
 - **The proxy policy is the gate.** Anyone it lets through who matches an account signs in without a password.
+- **The proxy gates sign-in, not the session.** After sign-in the app's own session decides, and it outlives removal from the proxy policy. To cut someone off, deactivate the account and end its sessions.
 - **Only the signed JWT counts.** Signature, issuer, audience, and expiry are checked; plain headers are ignored because anything reaching the app directly can set them. Apps sharing one Access application share an audience.
 - **Link first, then email.** A linked identity signs in as its account; otherwise the account with the same email, unless it's linked to someone else. Deactivated accounts never match, and nothing creates accounts.
 - **Linking needs a password login,** never takes an identity another account has, and never replaces a link.
-- **The first link trusts whoever is signed in to the proxy.** If Bob enters his password while Alice is signed in to the proxy, and her email matches no account, Alice gets linked to Bob's account. `unlinkProxyAccount` undoes it, and also resets a link after the proxy changes someone's ID.
+- **The first link trusts whoever is signed in to the proxy.** If Bob enters his password while Alice is signed in to the proxy, and her email matches no account, Alice gets linked to Bob's account. `unlinkProxyAccount` undoes it, and also resets a link after the proxy changes someone's ID. Each link is logged with the account ID; show the link in the account's settings, or unlink on a password change, so its owner can undo one they didn't mean.
 
 ## Web
 
@@ -181,10 +191,10 @@ workbox: {
 ## Proxy setup
 
 - Allow only the people who may sign in: the proxy policy is the gate.
-- Don't bypass or make public the path the app signs in on (e.g. `/auth`); those requests carry no JWT. Bypassing `/api` and `/health` is fine.
+- Don't bypass or make public the path the app signs in on (e.g. `/auth`); those requests carry no JWT. Bypassing `/api` and `/health` is fine as long as every API route checks the app's own session, since nothing on a bypassed path is checked by the proxy.
 - Cloudflare Access: use the AUD tag of the Allow application.
 - Pomerium: set `pass_identity_headers: true` on the route.
-- The startup log should say `Auth proxy SSO enabled`. `[proxy-sso]` warnings mean a missing header (bypassed path), a rejected JWT (issuer or audience mismatch), or no matching account (link with a password login).
+- The startup log should say `Auth proxy SSO enabled`; `SSO refused` there means the config is incomplete or its `jwksUrl` isn't `https`. `[proxy-sso]` warnings mean a missing header (bypassed path), a rejected JWT (issuer or audience mismatch), or no matching account (link with a password login).
 
 ## Development
 
