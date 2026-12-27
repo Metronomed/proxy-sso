@@ -9,6 +9,7 @@ import {
   type IProxyAccount,
   type IProxyAccountStore,
 } from "./accounts.js";
+import { startFreshLogInterval } from "./test-clock.js";
 
 /** In-memory account with an email. */
 interface ITestAccount extends IProxyAccount {
@@ -76,6 +77,7 @@ function withUniqueSub(testStore: ITestStore): IProxyAccountStore<ITestAccount> 
 }
 
 beforeEach(() => {
+  startFreshLogInterval();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -162,6 +164,13 @@ describe("findProxyAccount", () => {
     const failingStore = { ...store, findBySub: () => Promise.reject(new Error("db down")) };
     const identity = { sub: "sub-new", email: "alice@example.com" };
     await expect(findProxyAccount(failingStore, identity)).rejects.toThrow("db down");
+  });
+
+  it("warns once when the same visitor keeps matching nothing", async () => {
+    const { store } = createStore();
+    await findProxyAccount(store, { sub: "sub-new", email: undefined });
+    await findProxyAccount(store, { sub: "sub-new", email: undefined });
+    expect(console.warn).toHaveBeenCalledOnce();
   });
 
   it("works with an async store", async () => {

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The per-request log lines (a rejected token, an unusable config, an identity with no account) are written at most once a minute each, with a count of the lines dropped, so junk requests can't flood the log. A rejected token is now logged as one string.
 - Tokens are accepted up to 30 seconds before `nbf` and after `exp`, so a small clock difference between the proxy and the app no longer rejects a fresh Cloudflare Access token.
 - `cloudflareAccess()` and `pomerium()` lowercase the team and host. For Pomerium this also lowercases the expected audience. `pomerium()` now rejects hosts that aren't dot-separated DNS labels, such as `..` or `-`.
 - `PROXY_NAVIGATE_FALLBACK_DENYLIST` also matches the bare `/cdn-cgi` and `/.pomerium` paths, a query string right after them, and any letter case.

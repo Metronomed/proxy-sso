@@ -7,6 +7,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 
 import type { IProxyAuthConfig } from "./config.js";
 import { cloudflareAccess, pomerium } from "./presets.js";
+import { startFreshLogInterval } from "./test-clock.js";
 import { verifyProxyIdentity, type HeaderReader } from "./verify.js";
 
 /** Local keys the mocked remote key set uses. */
@@ -129,6 +130,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  startFreshLogInterval();
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -172,7 +174,7 @@ describe("verifyProxyIdentity", () => {
     const header = encode({ alg: "none", kid: "test-key" });
     const payload = encode({ sub: "user-sub", iss: ISSUER, aud: AUDIENCE });
     expect(await verifyProxyIdentity(config, headersWith(`${header}.${payload}.`))).toBeUndefined();
-    expect(console.error).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("alg"));
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("alg"));
   });
 
   it("rejects a valid token whose algorithm is outside the allowlist", async () => {
@@ -184,10 +186,7 @@ describe("verifyProxyIdentity", () => {
       .setExpirationTime("5m")
       .sign(es512Key);
     expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
-    expect(console.error).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.stringContaining("not allowed"),
-    );
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("not allowed"));
   });
 
   it("rejects a token HMAC-signed with the public key", async () => {
@@ -262,10 +261,7 @@ describe("verifyProxyIdentity", () => {
     localKeys = () => Promise.reject(new Error("fetch failed"));
     try {
       expect(await verifyProxyIdentity(config, headersWith(await mintToken()))).toBeUndefined();
-      expect(console.error).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.stringContaining("fetch failed"),
-      );
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("fetch failed"));
     } finally {
       localKeys = workingKeys;
     }
@@ -391,6 +387,26 @@ describe("verifyProxyIdentity", () => {
     const broken = { ...config, jwksUrl: "not a url" };
     expect(await verifyProxyIdentity(broken, headersWith(await mintToken()))).toBeUndefined();
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("SSO refused"));
+  });
+
+  it("logs a flood of rejected tokens once, then counts the rest", async () => {
+    const junk = headersWith("not-a-token");
+    await verifyProxyIdentity(config, junk);
+    await verifyProxyIdentity(config, junk);
+    await verifyProxyIdentity(config, junk);
+    expect(console.error).toHaveBeenCalledOnce();
+    startFreshLogInterval();
+    await verifyProxyIdentity(config, junk);
+    expect(console.error).toHaveBeenLastCalledWith(
+      expect.stringContaining("2 similar lines dropped"),
+    );
+  });
+
+  it("logs an unusable config once however many requests arrive", async () => {
+    const broken = { ...config, issuer: "" };
+    await verifyProxyIdentity(broken, () => undefined);
+    await verifyProxyIdentity(broken, () => undefined);
+    expect(console.error).toHaveBeenCalledOnce();
   });
 
   it("ignores the header entirely when SSO is off", async () => {
