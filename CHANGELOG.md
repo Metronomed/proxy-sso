@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cloudflareAccess()` and `pomerium()` lowercase the team and host. For Pomerium this also lowercases the expected audience. `pomerium()` now rejects hosts that aren't dot-separated DNS labels, such as `..` or `-`.
 - `PROXY_NAVIGATE_FALLBACK_DENYLIST` also matches the bare `/cdn-cgi` and `/.pomerium` paths, a query string right after them, and any letter case.
 
+- A release now runs the verification, account, and denylist rules against the installed tag before publishing it, since apps run the bundle and the tests run the source.
+- `clearServiceWorkerAndReload`'s docs say it has no reload guard, and the README fetch example spreads `PROXY_AWARE_FETCH_INIT` last so a caller can't re-enable followed redirects.
+
 ### Fixed
 
 - An email claim is dropped when Unicode lowercasing would turn a non-ASCII letter into an ASCII one (the Kelvin sign into "k"), so a look-alike address can't match another account's email. Other non-ASCII letters are lowercased as before.
