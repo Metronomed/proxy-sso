@@ -17,13 +17,13 @@ export interface IProxyAccount {
   isDeactivated: boolean;
 }
 
-/** Database access the app implements. Emails must be stored lowercased and unique. */
+/** Database access the app implements. Store emails lowercased and unique; keep proxySub unique. */
 export interface IProxyAccountStore<TAccount extends IProxyAccount> {
   /** Finds the account linked to a subject, deactivated included. */
   findBySub: (sub: string) => Awaitable<TAccount | undefined>;
   /** Finds the account with this lowercased email, deactivated included. */
   findByEmail: (email: string) => Awaitable<TAccount | undefined>;
-  /** Sets proxySub only while it is null; true when a row changed. */
+  /** Sets proxySub only while it is null; true when a row changed. May throw on a duplicate sub. */
   linkSubIfUnlinked: (accountId: TAccount["id"], sub: string) => Awaitable<boolean>;
   /** Sets proxySub to null; true when a row changed. */
   unlinkSub: (accountId: TAccount["id"]) => Awaitable<boolean>;
@@ -69,8 +69,9 @@ async function matchAccount<TAccount extends IProxyAccount>(
 
 /**
  * Links an identity to an account after a password login, unless another account has it.
+ * Rejects when the store throws, e.g. on the unique proxySub constraint during a concurrent link.
  * @param store - app database access
- * @param accountId - account that just proved its password
+ * @param accountId - account that just proved its password; the caller checks it is active
  * @param identity - verified proxy identity from the same request
  * @returns true when the link was written
  */
@@ -86,7 +87,9 @@ export async function linkProxyAccount<TAccount extends IProxyAccount>(
     if (byEmail && byEmail.id !== accountId) return false;
   }
 
-  return store.linkSubIfUnlinked(accountId, identity.sub);
+  const isLinked = await store.linkSubIfUnlinked(accountId, identity.sub);
+  if (isLinked) console.info(`[proxy-sso] Linked a proxy identity to account ${accountId}`);
+  return isLinked;
 }
 
 /**

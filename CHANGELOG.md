@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `linkProxyAccount` logs each link it writes with the account ID, so a link made on a shared device leaves a trace. The subject and email are not logged.
+
 ### Changed
 
 - A `jwksUrl` must be `https`. Plain `http` is still accepted for `localhost`, `127.0.0.1`, and `[::1]`; any other URL is refused like an incomplete config. The presets always build `https` URLs, so this only affects hand-written or overridden configs.
