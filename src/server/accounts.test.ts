@@ -137,6 +137,12 @@ describe("findProxyAccount", () => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("no active account"));
   });
 
+  it("matches nothing for an empty subject, even against an empty stored link", async () => {
+    const { store, add } = createStore();
+    add("alice@example.com", "");
+    expect(await findProxyAccount(store, { sub: "", email: "alice@example.com" })).toBeUndefined();
+  });
+
   it("leaves an email-matched account unlinked", async () => {
     const { store, add } = createStore();
     const alice = add("alice@example.com");
@@ -270,6 +276,13 @@ describe("linkProxyAccount", () => {
     add("");
     const bob = add("bob@app.example");
     expect(await linkProxyAccount(store, bob.id, { sub: "sub-bob", email: "" })).toBe(true);
+  });
+
+  it("refuses an empty subject", async () => {
+    const { store, add } = createStore();
+    const alice = add("alice@app.example");
+    expect(await linkProxyAccount(store, alice.id, { sub: "", email: undefined })).toBe(false);
+    expect(alice.proxySub).toBeNull();
   });
 
   it("returns false for an unknown account", async () => {

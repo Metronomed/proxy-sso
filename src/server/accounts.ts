@@ -58,6 +58,7 @@ async function matchAccount<TAccount extends IProxyAccount>(
   store: IProxyAccountStore<TAccount>,
   identity: IProxyIdentity,
 ): Promise<TAccount | undefined> {
+  if (!identity.sub) return undefined;
   const linked = await store.findBySub(identity.sub);
   if (linked) return linked.isDeactivated ? undefined : linked;
 
@@ -80,6 +81,7 @@ export async function linkProxyAccount<TAccount extends IProxyAccount>(
   accountId: TAccount["id"],
   identity: IProxyIdentity,
 ): Promise<boolean> {
+  if (!identity.sub) return false;
   if (await store.findBySub(identity.sub)) return false;
 
   if (identity.email) {
