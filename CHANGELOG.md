@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-27
+
 ### Added
 
 - `linkProxyAccount` logs each link it writes with the account ID, so a link made on a shared device leaves a trace. The subject and email are not logged.
