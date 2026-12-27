@@ -129,4 +129,18 @@ describe("PROXY_NAVIGATE_FALLBACK_DENYLIST", () => {
     expect(denied("/.pomerium/sign_out")).toBe(true);
     expect(denied("/recipes")).toBe(false);
   });
+
+  it.each(["/cdn-cgi", "/CDN-CGI/access/logout", "/cdn-cgi?x=1", "/.pomerium", "/.Pomerium/"])(
+    "covers %s",
+    (path) => {
+      expect(PROXY_NAVIGATE_FALLBACK_DENYLIST.some((re) => re.test(path))).toBe(true);
+    },
+  );
+
+  it.each(["/cdn-cgi-x", "/x/cdn-cgi/", "/.pomeriumx", "/recipes/.pomerium/"])(
+    "leaves %s to the app",
+    (path) => {
+      expect(PROXY_NAVIGATE_FALLBACK_DENYLIST.some((re) => re.test(path))).toBe(false);
+    },
+  );
 });

@@ -4,6 +4,6 @@
 
 /** Cloudflare Access and Pomerium paths, for workbox `navigateFallbackDenylist`. */
 export const PROXY_NAVIGATE_FALLBACK_DENYLIST: readonly RegExp[] = [
-  /^\/cdn-cgi\//,
-  /^\/\.pomerium\//,
+  /^\/cdn-cgi(?:[/?]|$)/i,
+  /^\/\.pomerium(?:[/?]|$)/i,
 ];
