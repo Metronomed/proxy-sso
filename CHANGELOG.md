@@ -21,7 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README password-login example catches a failed link, so a database error while linking no longer fails a login whose password was correct.
 - The README says that app sessions outlive removal from the proxy policy, that a bypassed `/api` relies on the app's own session checks, and that only active accounts may be linked.
 - `logProxyAuthStatus` warns that SSO is refused, instead of logging "Auth proxy SSO enabled", for a config that verification would reject on every request.
-
 - `cloudflareAccess()` and `pomerium()` now throw on an `undefined`, `null`, or other non-string option. An unset env var used to build a config for a team or host named "undefined".
 
 ## [1.0.3] - 2026-12-22
