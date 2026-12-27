@@ -25,15 +25,28 @@ const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
 const HOSTNAME = /^[a-z0-9.-]+(?::\d+)?$/i;
 
 /**
+ * Whether a preset option is a string matching a pattern.
+ * @param value - the option as passed, which an unset env var can make non-string
+ * @param pattern - the shape the option must have
+ * @returns true for a matching string
+ */
+function isMatchingString(value: unknown, pattern: RegExp): boolean {
+  // RegExp.test alone would coerce undefined to "undefined" and match.
+  return typeof value === "string" && pattern.test(value);
+}
+
+/**
  * Builds the config for Cloudflare Access.
  * @param options - team name and AUD tag
  * @returns the SSO config
  */
 export function cloudflareAccess(options: ICloudflareAccessOptions): IProxyAuthConfig {
-  if (!DNS_LABEL.test(options.team)) {
+  if (!isMatchingString(options.team, DNS_LABEL)) {
     throw new Error(`cloudflareAccess: team must be the bare team name, got "${options.team}"`);
   }
-  if (!options.audience) throw new Error("cloudflareAccess: audience is required");
+  if (typeof options.audience !== "string" || options.audience === "") {
+    throw new Error("cloudflareAccess: audience is required");
+  }
 
   const teamDomain = `https://${options.team}.cloudflareaccess.com`;
   return {
@@ -51,7 +64,7 @@ export function cloudflareAccess(options: ICloudflareAccessOptions): IProxyAuthC
  * @returns the SSO config
  */
 export function pomerium(options: IPomeriumOptions): IProxyAuthConfig {
-  if (!HOSTNAME.test(options.host)) {
+  if (!isMatchingString(options.host, HOSTNAME)) {
     throw new Error(`pomerium: host must be a bare hostname, got "${options.host}"`);
   }
 

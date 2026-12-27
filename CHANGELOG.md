@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `cloudflareAccess()` and `pomerium()` now throw on an `undefined`, `null`, or other non-string option. An unset env var used to build a config for a team or host named "undefined".
+
 ## [1.0.3] - 2026-12-22
 
 ### Changed
