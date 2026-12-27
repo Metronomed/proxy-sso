@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-27
+
 ### Changed
 
 - The per-request log lines (a rejected token, an unusable config, an identity with no account) are written at most once a minute each, with a count of the lines dropped, so junk requests can't flood the log. A rejected token is now logged as one string.
