@@ -202,6 +202,34 @@ describe("verifyProxyIdentity", () => {
     expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
   });
 
+  it("allows a few seconds of clock skew on nbf and exp", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const early = await mintToken({ claims: { nbf: now + 10 } });
+    expect((await verifyProxyIdentity(config, headersWith(early)))?.sub).toBe("user-sub");
+    const late = await mintToken({ expiresAt: now - 10 });
+    expect((await verifyProxyIdentity(config, headersWith(late)))?.sub).toBe("user-sub");
+  });
+
+  it("rejects a token that expired more than the clock skew ago", async () => {
+    const token = await mintToken({ expiresAt: Math.floor(Date.now() / 1000) - 90 });
+    expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
+  });
+
+  it.each([
+    `${ISSUER}/`,
+    `${ISSUER}.evil.example`,
+    "https://TEAM.cloudflareaccess.com",
+    "team.cloudflareaccess.com",
+  ])("rejects the near-miss issuer %s", async (issuer) => {
+    const token = await mintToken({ issuer });
+    expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
+  });
+
+  it("rejects a subject that is not a string", async () => {
+    const token = await mintToken({ subject: null, claims: { sub: 42 } });
+    expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
+  });
+
   it("rejects a token that is not valid yet", async () => {
     const token = await mintToken({ claims: { nbf: Math.floor(Date.now() / 1000) + 600 } });
     expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
@@ -245,6 +273,39 @@ describe("verifyProxyIdentity", () => {
 
   it("returns the subject without an email when the claim is missing", async () => {
     const token = await mintToken({ claims: { email: undefined } });
+    expect(await verifyProxyIdentity(config, headersWith(token))).toEqual({
+      sub: "user-sub",
+      email: undefined,
+    });
+  });
+
+  it("trims the email before lowercasing it", async () => {
+    const token = await mintToken({ claims: { email: "  Alice@Example.com " } });
+    expect((await verifyProxyIdentity(config, headersWith(token)))?.email).toBe(
+      "alice@example.com",
+    );
+  });
+
+  it("treats a whitespace-only email as missing", async () => {
+    const token = await mintToken({ claims: { email: "   " } });
+    expect(await verifyProxyIdentity(config, headersWith(token))).toEqual({
+      sub: "user-sub",
+      email: undefined,
+    });
+  });
+
+  it("lowercases non-ASCII letters that stay non-ASCII", async () => {
+    const token = await mintToken({ claims: { email: "\u00C9lodie@Example.com" } });
+    expect((await verifyProxyIdentity(config, headersWith(token)))?.email).toBe(
+      "\u00E9lodie@example.com",
+    );
+  });
+
+  it.each([
+    ["the Kelvin sign", "mi\u212Ae@example.com"],
+    ["a dotted capital I", "al\u0130ce@example.com"],
+  ])("drops an email where %s would lowercase into ASCII", async (_name, email) => {
+    const token = await mintToken({ claims: { email } });
     expect(await verifyProxyIdentity(config, headersWith(token))).toEqual({
       sub: "user-sub",
       email: undefined,
