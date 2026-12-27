@@ -1,6 +1,0 @@
-[install]
-# 3 days, in seconds: the Bun that Dependabot runs rejects "3d".
-minimumReleaseAge = 259200
-
-[test]
-globals = "vitest"
