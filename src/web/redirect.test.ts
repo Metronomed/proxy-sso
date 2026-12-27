@@ -3,7 +3,12 @@
  * @vitest-environment jsdom
  */
 
-import { isProxyRedirect, recoverFromProxyRedirect } from "./redirect.js";
+import {
+  clearServiceWorkerAndReload,
+  isProxyRedirect,
+  PROXY_AWARE_FETCH_INIT,
+  recoverFromProxyRedirect,
+} from "./redirect.js";
 import { PROXY_NAVIGATE_FALLBACK_DENYLIST } from "./service-worker.js";
 
 /** Fields of a Response that redirect detection reads. */
@@ -119,6 +124,110 @@ describe("recoverFromProxyRedirect", () => {
 
     void recoverFromProxyRedirect();
     await vi.waitFor(() => expect(reloadMock).toHaveBeenCalledOnce());
+  });
+});
+
+describe("the reload cooldown", () => {
+  const RELOAD_AT_KEY = "proxy-sso:reload-at";
+
+  it("records when it reloaded", async () => {
+    const reloadMock = vi.fn();
+    vi.stubGlobal("location", { reload: reloadMock });
+    const before = Date.now();
+
+    void recoverFromProxyRedirect();
+    await vi.waitFor(() => expect(reloadMock).toHaveBeenCalledOnce());
+    expect(Number(sessionStorage.getItem(RELOAD_AT_KEY))).toBeGreaterThanOrEqual(before);
+  });
+
+  it("gives up while the last reload is under a minute old", async () => {
+    const reloadMock = vi.fn();
+    vi.stubGlobal("location", { reload: reloadMock });
+    sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now() - 59_000));
+
+    await expect(recoverFromProxyRedirect()).rejects.toThrow("Sign-in required");
+    expect(reloadMock).not.toHaveBeenCalled();
+  });
+
+  it("reloads again once the last reload is over a minute old", async () => {
+    const reloadMock = vi.fn();
+    vi.stubGlobal("location", { reload: reloadMock });
+    sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now() - 61_000));
+
+    void recoverFromProxyRedirect();
+    await vi.waitFor(() => expect(reloadMock).toHaveBeenCalledOnce());
+  });
+
+  it("reloads when the stored time is not a number", async () => {
+    const reloadMock = vi.fn();
+    vi.stubGlobal("location", { reload: reloadMock });
+    sessionStorage.setItem(RELOAD_AT_KEY, "not-a-number");
+
+    void recoverFromProxyRedirect();
+    await vi.waitFor(() => expect(reloadMock).toHaveBeenCalledOnce());
+    expect(Number(sessionStorage.getItem(RELOAD_AT_KEY))).toBeGreaterThan(0);
+  });
+});
+
+describe("clearServiceWorkerAndReload", () => {
+  it("unregisters every service worker and deletes every cache before reloading", async () => {
+    const steps: string[] = [];
+    const registration = (name: string) => ({
+      unregister: async () => {
+        await Promise.resolve();
+        steps.push(`unregister ${name}`);
+        return true;
+      },
+    });
+    vi.stubGlobal("navigator", {
+      serviceWorker: {
+        getRegistrations: () => Promise.resolve([registration("a"), registration("b")]),
+      },
+    });
+    vi.stubGlobal("caches", {
+      keys: () => Promise.resolve(["shell", "data"]),
+      delete: async (key: string) => {
+        await Promise.resolve();
+        steps.push(`delete ${key}`);
+        return true;
+      },
+    });
+    vi.stubGlobal("location", { reload: () => steps.push("reload") });
+
+    void clearServiceWorkerAndReload();
+    await vi.waitFor(() => expect(steps).toContain("reload"));
+    expect(steps.at(-1)).toBe("reload");
+    expect(steps.toSorted()).toEqual([
+      "delete data",
+      "delete shell",
+      "reload",
+      "unregister a",
+      "unregister b",
+    ]);
+  });
+
+  it("reloads without a cooldown, leaving loop protection to the caller", async () => {
+    const reloadMock = vi.fn();
+    vi.stubGlobal("location", { reload: reloadMock });
+
+    void clearServiceWorkerAndReload();
+    void clearServiceWorkerAndReload();
+    await vi.waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("reloads in a browser with no service worker or cache support", async () => {
+    const reloadMock = vi.fn();
+    vi.stubGlobal("location", { reload: reloadMock });
+    vi.stubGlobal("navigator", {});
+
+    void clearServiceWorkerAndReload();
+    await vi.waitFor(() => expect(reloadMock).toHaveBeenCalledOnce());
+  });
+});
+
+describe("PROXY_AWARE_FETCH_INIT", () => {
+  it("stops fetch from following a redirect", () => {
+    expect(PROXY_AWARE_FETCH_INIT).toEqual({ redirect: "manual" });
   });
 });
 

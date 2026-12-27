@@ -171,13 +171,15 @@ import {
   recoverFromProxyRedirect,
 } from "@metronomed/proxy-sso/web";
 
-const res = await fetch(path, { ...PROXY_AWARE_FETCH_INIT, ...init });
+const res = await fetch(path, { ...init, ...PROXY_AWARE_FETCH_INIT });
 if (isProxyRedirect(res)) {
   return recoverFromProxyRedirect({
     createGiveUpError: () => new ApiError(401, "Sign-in required"),
   });
 }
 ```
+
+Spread `PROXY_AWARE_FETCH_INIT` last so a caller can't switch redirects back to `follow`. `clearServiceWorkerAndReload` is exported for other reloads, such as a new app version, but has no cooldown of its own, so guard those calls against a loop.
 
 Use this only for endpoints that never redirect by themselves: any redirect counts as the proxy asking for a login, and recovery unregisters the service worker and deletes every cache before reloading.
 

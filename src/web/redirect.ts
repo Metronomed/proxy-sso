@@ -28,6 +28,7 @@ export function isProxyRedirect(res: Response): boolean {
 
 /**
  * Unregisters service workers and clears caches where allowed, then reloads.
+ * Has no reload guard: for a proxy redirect call {@link recoverFromProxyRedirect}, or guard the call yourself.
  * @returns never resolves
  */
 export async function clearServiceWorkerAndReload(): Promise<never> {
