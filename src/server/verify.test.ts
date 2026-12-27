@@ -195,6 +195,47 @@ describe("verifyProxyIdentity", () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("SSO refused"));
   });
 
+  it.each(["header", "issuer", "audience", "jwksUrl"] as const)(
+    "refuses every token when %s is undefined or empty",
+    async (field) => {
+      for (const value of [undefined, ""]) {
+        const incomplete: IProxyAuthConfig = { ...config, [field]: value as never };
+        const readHeader = vi.fn(headersWith(await mintToken()));
+        expect(await verifyProxyIdentity(incomplete, readHeader)).toBeUndefined();
+        expect(readHeader).not.toHaveBeenCalled();
+      }
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("is missing"));
+    },
+  );
+
+  it.each(["http://proxy.internal/certs", "http://10.0.0.5/certs", "ftp://team.example/certs"])(
+    "refuses signing keys from %s",
+    async (jwksUrl) => {
+      const readHeader = vi.fn(headersWith(await mintToken()));
+      expect(await verifyProxyIdentity({ ...config, jwksUrl }, readHeader)).toBeUndefined();
+      expect(readHeader).not.toHaveBeenCalled();
+      expect(createRemoteJWKSetMock).not.toHaveBeenCalledWith(new URL(jwksUrl));
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("not an https URL"));
+    },
+  );
+
+  it.each(["http://127.0.0.1:8080/certs", "http://localhost/certs", "http://[::1]:8080/certs"])(
+    "accepts signing keys over plain http from %s",
+    async (jwksUrl) => {
+      const identity = await verifyProxyIdentity(
+        { ...config, jwksUrl },
+        headersWith(await mintToken()),
+      );
+      expect(identity?.sub).toBe("user-sub");
+    },
+  );
+
+  it("refuses a jwksUrl that is not a URL without throwing", async () => {
+    const broken = { ...config, jwksUrl: "not a url" };
+    expect(await verifyProxyIdentity(broken, headersWith(await mintToken()))).toBeUndefined();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("SSO refused"));
+  });
+
   it("ignores the header entirely when SSO is off", async () => {
     const readHeader = vi.fn(headersWith(await mintToken()));
     expect(await verifyProxyIdentity(undefined, readHeader)).toBeUndefined();

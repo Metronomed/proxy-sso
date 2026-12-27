@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A `jwksUrl` must be `https`. Plain `http` is still accepted for `localhost`, `127.0.0.1`, and `[::1]`; any other URL is refused like an incomplete config. The presets always build `https` URLs, so this only affects hand-written or overridden configs.
+
 ### Fixed
+
+- `logProxyAuthStatus` warns that SSO is refused, instead of logging "Auth proxy SSO enabled", for a config that verification would reject on every request.
 
 - `cloudflareAccess()` and `pomerium()` now throw on an `undefined`, `null`, or other non-string option. An unset env var used to build a config for a team or host named "undefined".
 

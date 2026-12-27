@@ -41,6 +41,36 @@ describe("logProxyAuthStatus", () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  it.each(["header", "issuer", "audience", "jwksUrl"] as const)(
+    "warns instead of reporting enabled when %s is missing",
+    (field) => {
+      for (const value of [undefined, ""]) {
+        const logger = { info: vi.fn(), warn: vi.fn() };
+        logProxyAuthStatus({ ...config, [field]: value as never }, logger);
+        expect(logger.info).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("SSO refused"));
+      }
+    },
+  );
+
+  it("warns instead of reporting enabled when the keys come over plain http", () => {
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    logProxyAuthStatus({ ...config, jwksUrl: "http://proxy.internal/jwks.json" }, logger);
+    expect(logger.info).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("not an https URL"),
+    );
+  });
+
+  it("never logs a config value", () => {
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    logProxyAuthStatus(config, logger);
+    logProxyAuthStatus({ ...config, jwksUrl: "http://proxy.internal/jwks.json" }, logger);
+    const logged = [...logger.info.mock.calls, ...logger.warn.mock.calls].flat().join("\n");
+    expect(logged).not.toContain(config.audience);
+    expect(logged).not.toContain("proxy.internal");
+  });
+
   it("logs nothing when SSO is off", () => {
     const logger = { info: vi.fn(), warn: vi.fn() };
     logProxyAuthStatus(undefined, logger);
