@@ -11,8 +11,10 @@ It covers three pieces; each app keeps its own routes, sessions, migration, and 
 ## Install
 
 ```sh
-bun add github:Metronomed/proxy-sso#v1.0.0
+bun add github:Metronomed/proxy-sso#<tag>
 ```
+
+Use the latest tag from [Releases](https://github.com/Metronomed/proxy-sso/releases); only the latest gets fixes. Commit the lockfile so installs stay on the commit it records.
 
 ## Server
 
@@ -191,6 +193,7 @@ workbox: {
 ## Proxy setup
 
 - Allow only the people who may sign in: the proxy policy is the gate.
+- Matching by email trusts the email the proxy reports. That is safe when the policy lists each person's email and the identity providers only release verified addresses; a group or domain policy over an IdP where users can edit their email lets one user sign in as another.
 - Don't bypass or make public the path the app signs in on (e.g. `/auth`); those requests carry no JWT. Bypassing `/api` and `/health` is fine as long as every API route checks the app's own session, since nothing on a bypassed path is checked by the proxy.
 - Cloudflare Access: use the AUD tag of the Allow application.
 - Pomerium: set `pass_identity_headers: true` on the route.
