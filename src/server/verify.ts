@@ -4,7 +4,7 @@
 
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
-import type { IProxyAuthConfig } from "./config.js";
+import { findProxyAuthConfigProblem, type IProxyAuthConfig } from "./config.js";
 
 /** Asymmetric algorithms only. */
 const ALLOWED_ALGORITHMS = ["RS256", "RS384", "RS512", "PS256", "ES256", "ES384", "EdDSA"];
@@ -40,16 +40,6 @@ function warnMissingHeaderOnce(header: string): void {
 }
 
 /**
- * Whether every required setting is a non-empty string; jose skips undefined checks.
- * @param config - SSO config to check
- * @returns true when header, issuer, audience, and JWKS URL are set
- */
-function isCompleteConfig(config: IProxyAuthConfig): boolean {
-  const required = [config.header, config.issuer, config.audience, config.jwksUrl];
-  return required.every((value) => typeof value === "string" && value !== "");
-}
-
-/**
  * Gets the cached key set for a URL.
  * @param jwksUrl - URL of the signing keys
  * @returns the key set
@@ -74,10 +64,9 @@ export async function verifyProxyIdentity(
   readHeader: HeaderReader,
 ): Promise<IProxyIdentity | undefined> {
   if (!config) return undefined;
-  if (!isCompleteConfig(config)) {
-    console.error(
-      "[proxy-sso] Config is missing header, issuer, audience, or jwksUrl - SSO refused",
-    );
+  const problem = findProxyAuthConfigProblem(config);
+  if (problem) {
+    console.error(`[proxy-sso] Config ${problem} - SSO refused`);
     return undefined;
   }
 

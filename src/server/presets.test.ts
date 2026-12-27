@@ -27,6 +27,18 @@ describe("cloudflareAccess", () => {
   it("rejects a missing audience", () => {
     expect(() => cloudflareAccess({ team: "myteam", audience: "" })).toThrow("audience");
   });
+
+  it.each([undefined, null, ["myteam"], 42])("rejects a team that is %p", (team) => {
+    expect(() => cloudflareAccess({ team: team as never, audience: "a" })).toThrow(
+      "bare team name",
+    );
+  });
+
+  it.each([undefined, null, ["aud"], 42])("rejects an audience that is %p", (audience) => {
+    expect(() => cloudflareAccess({ team: "myteam", audience: audience as never })).toThrow(
+      "audience",
+    );
+  });
 });
 
 describe("pomerium", () => {
@@ -50,5 +62,9 @@ describe("pomerium", () => {
     expect(() => pomerium({ host: "https://app.example.com" })).toThrow("bare hostname");
     expect(() => pomerium({ host: "app.example.com/path" })).toThrow("bare hostname");
     expect(() => pomerium({ host: "" })).toThrow("bare hostname");
+  });
+
+  it.each([undefined, null, ["app.example.com"], 42])("rejects a host that is %p", (host) => {
+    expect(() => pomerium({ host: host as never })).toThrow("bare hostname");
   });
 });

@@ -45,8 +45,8 @@ interface ITokenOptions {
   key?: CryptoKey;
   /** `iss` claim. */
   issuer?: string;
-  /** `aud` claim. */
-  audience?: string;
+  /** `aud` claim; Cloudflare Access sends an array. */
+  audience?: string | string[];
   /** Extra claims merged into the payload. */
   claims?: Record<string, unknown>;
   /** `sub` claim; null omits it. */
@@ -59,6 +59,10 @@ let signingKey: CryptoKey;
 let foreignKey: CryptoKey;
 /** ES256 key standing in for Pomerium's signing key. */
 let pomeriumKey: CryptoKey;
+/** Key in the JWKS whose algorithm is outside the allowlist. */
+let es512Key: CryptoKey;
+/** Public half of the RS256 signing key, as an attacker would fetch it. */
+let publicJwk: JWK;
 
 /**
  * Signs a JWT, valid for the test config by default.
@@ -106,7 +110,7 @@ beforeAll(async () => {
   const pair = await generateKeyPair("RS256");
   signingKey = pair.privateKey;
   foreignKey = (await generateKeyPair("RS256")).privateKey;
-  const publicJwk: JWK = { ...(await exportJWK(pair.publicKey)), kid: "test-key", alg: "RS256" };
+  publicJwk = { ...(await exportJWK(pair.publicKey)), kid: "test-key", alg: "RS256" };
   const pomeriumPair = await generateKeyPair("ES256");
   pomeriumKey = pomeriumPair.privateKey;
   const pomeriumJwk: JWK = {
@@ -114,7 +118,14 @@ beforeAll(async () => {
     kid: "pomerium-key",
     alg: "ES256",
   };
-  localKeys = createLocalJWKSet({ keys: [publicJwk, pomeriumJwk] });
+  const es512Pair = await generateKeyPair("ES512");
+  es512Key = es512Pair.privateKey;
+  const es512Jwk: JWK = {
+    ...(await exportJWK(es512Pair.publicKey)),
+    kid: "es512-key",
+    alg: "ES512",
+  };
+  localKeys = createLocalJWKSet({ keys: [publicJwk, pomeriumJwk, es512Jwk] });
 });
 
 beforeEach(() => {
@@ -161,6 +172,75 @@ describe("verifyProxyIdentity", () => {
     const header = encode({ alg: "none", kid: "test-key" });
     const payload = encode({ sub: "user-sub", iss: ISSUER, aud: AUDIENCE });
     expect(await verifyProxyIdentity(config, headersWith(`${header}.${payload}.`))).toBeUndefined();
+    expect(console.error).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("alg"));
+  });
+
+  it("rejects a valid token whose algorithm is outside the allowlist", async () => {
+    const token = await new SignJWT({ email: "alice@example.com" })
+      .setProtectedHeader({ alg: "ES512", kid: "es512-key" })
+      .setIssuer(ISSUER)
+      .setAudience(AUDIENCE)
+      .setSubject("user-sub")
+      .setExpirationTime("5m")
+      .sign(es512Key);
+    expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
+    expect(console.error).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining("not allowed"),
+    );
+  });
+
+  it("rejects a token HMAC-signed with the public key", async () => {
+    const secret = new TextEncoder().encode(JSON.stringify(publicJwk));
+    const token = await new SignJWT({ email: "alice@example.com" })
+      .setProtectedHeader({ alg: "HS256", kid: "test-key" })
+      .setIssuer(ISSUER)
+      .setAudience(AUDIENCE)
+      .setSubject("user-sub")
+      .setExpirationTime("5m")
+      .sign(secret);
+    expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
+  });
+
+  it("rejects a token that is not valid yet", async () => {
+    const token = await mintToken({ claims: { nbf: Math.floor(Date.now() / 1000) + 600 } });
+    expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
+  });
+
+  it("accepts an audience array that includes the configured audience", async () => {
+    const token = await mintToken({ audience: [AUDIENCE] });
+    expect((await verifyProxyIdentity(config, headersWith(token)))?.sub).toBe("user-sub");
+  });
+
+  it("rejects an audience array without the configured audience", async () => {
+    const token = await mintToken({ audience: ["another-app", "third-app"] });
+    expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
+  });
+
+  it("rejects the empty subject of a Cloudflare service token", async () => {
+    const token = await mintToken({ subject: "" });
+    expect(await verifyProxyIdentity(config, headersWith(token))).toBeUndefined();
+  });
+
+  it("rejects a header value that is not a JWT, without logging it", async () => {
+    const junk = "alice@example.com, not-a-token";
+    expect(await verifyProxyIdentity(config, headersWith(junk))).toBeUndefined();
+    const logged = vi.mocked(console.error).mock.calls.flat().join("\n");
+    expect(logged).not.toContain(junk);
+  });
+
+  it("returns undefined when the signing keys can't be fetched", async () => {
+    const workingKeys = localKeys;
+    localKeys = () => Promise.reject(new Error("fetch failed"));
+    try {
+      expect(await verifyProxyIdentity(config, headersWith(await mintToken()))).toBeUndefined();
+      expect(console.error).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining("fetch failed"),
+      );
+    } finally {
+      localKeys = workingKeys;
+    }
   });
 
   it("returns the subject without an email when the claim is missing", async () => {
@@ -188,10 +268,67 @@ describe("verifyProxyIdentity", () => {
     expect(warnSpy).toHaveBeenCalledOnce();
   });
 
+  it("reads only the configured header, never a plain identity header", async () => {
+    const plainHeaders = new Set([
+      "x-forwarded-email",
+      "x-forwarded-user",
+      "remote-user",
+      "cf-access-authenticated-user-email",
+      "x-auth-request-email",
+      "x-pomerium-claim-email",
+    ]);
+    const readHeader = vi.fn((name: string) =>
+      plainHeaders.has(name.toLowerCase()) ? "alice@example.com" : undefined,
+    );
+    expect(await verifyProxyIdentity(config, readHeader)).toBeUndefined();
+    expect(readHeader.mock.calls).toEqual([[config.header]]);
+  });
+
   it("refuses every token when a config value is missing at runtime", async () => {
     const env: Record<string, string | undefined> = {};
     const incomplete: IProxyAuthConfig = { ...config, audience: env.UNSET_AUDIENCE! };
     expect(await verifyProxyIdentity(incomplete, headersWith(await mintToken()))).toBeUndefined();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("SSO refused"));
+  });
+
+  it.each(["header", "issuer", "audience", "jwksUrl"] as const)(
+    "refuses every token when %s is undefined or empty",
+    async (field) => {
+      for (const value of [undefined, ""]) {
+        const incomplete: IProxyAuthConfig = { ...config, [field]: value as never };
+        const readHeader = vi.fn(headersWith(await mintToken()));
+        expect(await verifyProxyIdentity(incomplete, readHeader)).toBeUndefined();
+        expect(readHeader).not.toHaveBeenCalled();
+      }
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("is missing"));
+    },
+  );
+
+  it.each(["http://proxy.internal/certs", "http://10.0.0.5/certs", "ftp://team.example/certs"])(
+    "refuses signing keys from %s",
+    async (jwksUrl) => {
+      const readHeader = vi.fn(headersWith(await mintToken()));
+      expect(await verifyProxyIdentity({ ...config, jwksUrl }, readHeader)).toBeUndefined();
+      expect(readHeader).not.toHaveBeenCalled();
+      expect(createRemoteJWKSetMock).not.toHaveBeenCalledWith(new URL(jwksUrl));
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("not an https URL"));
+    },
+  );
+
+  it.each(["http://127.0.0.1:8080/certs", "http://localhost/certs", "http://[::1]:8080/certs"])(
+    "accepts signing keys over plain http from %s",
+    async (jwksUrl) => {
+      const identity = await verifyProxyIdentity(
+        { ...config, jwksUrl },
+        headersWith(await mintToken()),
+      );
+      expect(identity?.sub).toBe("user-sub");
+    },
+  );
+
+  it("refuses a jwksUrl that is not a URL without throwing", async () => {
+    const broken = { ...config, jwksUrl: "not a url" };
+    expect(await verifyProxyIdentity(broken, headersWith(await mintToken()))).toBeUndefined();
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("SSO refused"));
   });
 
