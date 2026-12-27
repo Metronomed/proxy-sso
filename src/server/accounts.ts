@@ -2,6 +2,7 @@
  * @file Matching, linking, and unlinking proxy identities and app accounts
  */
 
+import { createRateLimitedLog } from "./log.js";
 import type { IProxyIdentity } from "./verify.js";
 
 /** A value or a promise of it, so sync and async stores both fit. */
@@ -29,6 +30,11 @@ export interface IProxyAccountStore<TAccount extends IProxyAccount> {
   unlinkSub: (accountId: TAccount["id"]) => Awaitable<boolean>;
 }
 
+/** Logs an identity with no account; such a user triggers it on every page load. */
+const logNoAccount = createRateLimitedLog((line) => {
+  console.warn(line);
+});
+
 /**
  * Finds the active account an identity signs in as: by link, else by email if unlinked.
  * @param store - app database access
@@ -41,7 +47,7 @@ export async function findProxyAccount<TAccount extends IProxyAccount>(
 ): Promise<TAccount | undefined> {
   const account = await matchAccount(store, identity);
   if (!account) {
-    console.warn(
+    logNoAccount(
       "[proxy-sso] Verified proxy identity matches no active account - a password login links it",
     );
   }
@@ -58,6 +64,7 @@ async function matchAccount<TAccount extends IProxyAccount>(
   store: IProxyAccountStore<TAccount>,
   identity: IProxyIdentity,
 ): Promise<TAccount | undefined> {
+  if (!identity.sub) return undefined;
   const linked = await store.findBySub(identity.sub);
   if (linked) return linked.isDeactivated ? undefined : linked;
 
@@ -80,6 +87,7 @@ export async function linkProxyAccount<TAccount extends IProxyAccount>(
   accountId: TAccount["id"],
   identity: IProxyIdentity,
 ): Promise<boolean> {
+  if (!identity.sub) return false;
   if (await store.findBySub(identity.sub)) return false;
 
   if (identity.email) {

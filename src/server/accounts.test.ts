@@ -9,6 +9,7 @@ import {
   type IProxyAccount,
   type IProxyAccountStore,
 } from "./accounts.js";
+import { startFreshLogInterval } from "./test-clock.js";
 
 /** In-memory account with an email. */
 interface ITestAccount extends IProxyAccount {
@@ -76,6 +77,7 @@ function withUniqueSub(testStore: ITestStore): IProxyAccountStore<ITestAccount> 
 }
 
 beforeEach(() => {
+  startFreshLogInterval();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -137,6 +139,12 @@ describe("findProxyAccount", () => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("no active account"));
   });
 
+  it("matches nothing for an empty subject, even against an empty stored link", async () => {
+    const { store, add } = createStore();
+    add("alice@example.com", "");
+    expect(await findProxyAccount(store, { sub: "", email: "alice@example.com" })).toBeUndefined();
+  });
+
   it("leaves an email-matched account unlinked", async () => {
     const { store, add } = createStore();
     const alice = add("alice@example.com");
@@ -156,6 +164,13 @@ describe("findProxyAccount", () => {
     const failingStore = { ...store, findBySub: () => Promise.reject(new Error("db down")) };
     const identity = { sub: "sub-new", email: "alice@example.com" };
     await expect(findProxyAccount(failingStore, identity)).rejects.toThrow("db down");
+  });
+
+  it("warns once when the same visitor keeps matching nothing", async () => {
+    const { store } = createStore();
+    await findProxyAccount(store, { sub: "sub-new", email: undefined });
+    await findProxyAccount(store, { sub: "sub-new", email: undefined });
+    expect(console.warn).toHaveBeenCalledOnce();
   });
 
   it("works with an async store", async () => {
@@ -270,6 +285,13 @@ describe("linkProxyAccount", () => {
     add("");
     const bob = add("bob@app.example");
     expect(await linkProxyAccount(store, bob.id, { sub: "sub-bob", email: "" })).toBe(true);
+  });
+
+  it("refuses an empty subject", async () => {
+    const { store, add } = createStore();
+    const alice = add("alice@app.example");
+    expect(await linkProxyAccount(store, alice.id, { sub: "", email: undefined })).toBe(false);
+    expect(alice.proxySub).toBeNull();
   });
 
   it("returns false for an unknown account", async () => {

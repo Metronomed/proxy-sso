@@ -21,8 +21,9 @@ export interface IPomeriumOptions {
 /** A single DNS label. */
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
 
-/** A bare hostname, optionally with a port. */
-const HOSTNAME = /^[a-z0-9.-]+(?::\d+)?$/i;
+/** A bare hostname of dot-separated DNS labels, optionally with a port. */
+const HOSTNAME =
+  /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::\d+)?$/i;
 
 /**
  * Whether a preset option is a string matching a pattern.
@@ -48,7 +49,7 @@ export function cloudflareAccess(options: ICloudflareAccessOptions): IProxyAuthC
     throw new Error("cloudflareAccess: audience is required");
   }
 
-  const teamDomain = `https://${options.team}.cloudflareaccess.com`;
+  const teamDomain = `https://${options.team.toLowerCase()}.cloudflareaccess.com`;
   return {
     header: "cf-access-jwt-assertion",
     issuer: teamDomain,
@@ -68,11 +69,12 @@ export function pomerium(options: IPomeriumOptions): IProxyAuthConfig {
     throw new Error(`pomerium: host must be a bare hostname, got "${options.host}"`);
   }
 
+  const host = options.host.toLowerCase();
   return {
     header: "x-pomerium-jwt-assertion",
-    issuer: options.host,
-    audience: options.host,
-    jwksUrl: `https://${options.host}/.well-known/pomerium/jwks.json`,
+    issuer: host,
+    audience: host,
+    jwksUrl: `https://${host}/.well-known/pomerium/jwks.json`,
     logoutUrl: "/.pomerium/sign_out",
   };
 }

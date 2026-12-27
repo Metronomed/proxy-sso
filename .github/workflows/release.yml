@@ -45,6 +45,7 @@ jobs:
           test "$(LC_ALL=C ls node_modules/@metronomed/proxy-sso | tr '\n' ' ')" = "LICENSE README.md dist package.json "
           node -e 'import("@metronomed/proxy-sso/server").then((m) => { if (!m.verifyProxyIdentity) process.exit(1); })'
           node -e 'import("@metronomed/proxy-sso/web").then((m) => { if (!m.isProxyRedirect) process.exit(1); })'
+          node "$GITHUB_WORKSPACE/scripts/smoke.js" node_modules/@metronomed/proxy-sso
       - name: Push the release commit and tag
         run: git push --atomic origin main "refs/tags/$TAG"
       - name: Create the GitHub Release from the changelog

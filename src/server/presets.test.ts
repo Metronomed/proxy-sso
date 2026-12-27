@@ -24,6 +24,23 @@ describe("cloudflareAccess", () => {
     );
   });
 
+  it("lowercases the team, since Access issues a lowercase issuer", () => {
+    expect(cloudflareAccess({ team: "MyTeam", audience: "a" }).issuer).toBe(
+      "https://myteam.cloudflareaccess.com",
+    );
+  });
+
+  it.each(["a@evil.com", "evil.com#", "evil.com?x", "evil.com/", "a b", " myteam", "myteam\n"])(
+    "rejects the team %j",
+    (team) => {
+      expect(() => cloudflareAccess({ team, audience: "a" })).toThrow("bare team name");
+    },
+  );
+
+  it.each(["-team", "team-", "a\\b", "myteam\nevil"])("rejects the team %j", (team) => {
+    expect(() => cloudflareAccess({ team, audience: "a" })).toThrow("bare team name");
+  });
+
   it("rejects a missing audience", () => {
     expect(() => cloudflareAccess({ team: "myteam", audience: "" })).toThrow("audience");
   });
@@ -56,6 +73,32 @@ describe("pomerium", () => {
     expect(pomerium({ host: "app.example.com:8443" }).jwksUrl).toBe(
       "https://app.example.com:8443/.well-known/pomerium/jwks.json",
     );
+  });
+
+  it("lowercases the host in the issuer, audience, and keys URL", () => {
+    expect(pomerium({ host: "App.Example.com" })).toMatchObject({
+      issuer: "app.example.com",
+      audience: "app.example.com",
+      jwksUrl: "https://app.example.com/.well-known/pomerium/jwks.json",
+    });
+  });
+
+  it.each([
+    "user:pw@host",
+    "host:port",
+    "host:80:80",
+    "..",
+    "-",
+    ".example.com",
+    "example.com.",
+    "a..b",
+  ])("rejects the host %j", (host) => {
+    expect(() => pomerium({ host })).toThrow("bare hostname");
+  });
+
+  it("accepts an IP address and a single-label host", () => {
+    expect(pomerium({ host: "10.0.0.5:8443" }).issuer).toBe("10.0.0.5:8443");
+    expect(pomerium({ host: "pomerium" }).issuer).toBe("pomerium");
   });
 
   it("rejects a URL in place of a host", () => {

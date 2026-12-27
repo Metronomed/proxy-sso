@@ -8,7 +8,7 @@ const PROXY_RELOAD_AT_KEY = "proxy-sso:reload-at";
 /** Minimum gap between reloads, so a misconfigured proxy can't loop. */
 const PROXY_RELOAD_COOLDOWN_MS = 60_000;
 
-/** Fetch options that surface a proxy redirect instead of a CORS error. */
+/** Fetch options that surface a proxy redirect instead of a CORS error. Only for endpoints that never redirect. */
 export const PROXY_AWARE_FETCH_INIT = { redirect: "manual" } as const satisfies RequestInit;
 
 /** Options for {@link recoverFromProxyRedirect}. */
@@ -18,7 +18,7 @@ export interface IRecoverOptions {
 }
 
 /**
- * Whether an API response is a redirect, meaning the proxy wants a login.
+ * Whether an API response is a redirect, meaning the proxy wants a login. Any redirect counts.
  * @param res - the fetch response
  * @returns true for a redirect
  */
@@ -28,6 +28,7 @@ export function isProxyRedirect(res: Response): boolean {
 
 /**
  * Unregisters service workers and clears caches where allowed, then reloads.
+ * Has no reload guard: for a proxy redirect call {@link recoverFromProxyRedirect}, or guard the call yourself.
  * @returns never resolves
  */
 export async function clearServiceWorkerAndReload(): Promise<never> {
