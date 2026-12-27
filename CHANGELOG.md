@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Tokens are accepted up to 30 seconds before `nbf` and after `exp`, so a small clock difference between the proxy and the app no longer rejects a fresh Cloudflare Access token.
+- `cloudflareAccess()` and `pomerium()` lowercase the team and host. For Pomerium this also lowercases the expected audience. `pomerium()` now rejects hosts that aren't dot-separated DNS labels, such as `..` or `-`.
+- `PROXY_NAVIGATE_FALLBACK_DENYLIST` also matches the bare `/cdn-cgi` and `/.pomerium` paths, a query string right after them, and any letter case.
+
+### Fixed
+
+- An email claim is dropped when Unicode lowercasing would turn a non-ASCII letter into an ASCII one (the Kelvin sign into "k"), so a look-alike address can't match another account's email. Other non-ASCII letters are lowercased as before.
+- An email claim is trimmed before it is checked, so a whitespace-only claim gives `email: undefined` instead of an empty string.
+- `findProxyAccount` and `linkProxyAccount` refuse an identity with an empty subject.
+- The README says to clear every link when the proxy or identity provider changes, that an account's email must be one its owner has proven, and that the proxy-aware fetch is only for endpoints that never redirect.
+
 ## [1.1.0] - 2026-12-27
 
 ### Added

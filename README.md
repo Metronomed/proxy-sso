@@ -90,7 +90,7 @@ export const proxyAccounts: IProxyAccountStore<UserAccount> = {
 The store must:
 
 - include deactivated accounts in lookups;
-- store emails lowercased and unique across all accounts;
+- store emails lowercased and unique across all accounts. An account's email claims the proxy identity with that email, so don't let users set one they haven't proven is theirs;
 - keep `proxy_sub` unique. Two concurrent links of one identity hit that constraint, so `linkProxyAccount` can reject;
 - link active accounts only. `linkProxyAccount` doesn't load the account, so refuse a deactivated account's login before calling it, or add the check to `linkSubIfUnlinked`'s `where`.
 
@@ -160,6 +160,7 @@ if (identity) {
 - **Link first, then email.** A linked identity signs in as its account; otherwise the account with the same email, unless it's linked to someone else. Deactivated accounts never match, and nothing creates accounts.
 - **Linking needs a password login,** never takes an identity another account has, and never replaces a link.
 - **The first link trusts whoever is signed in to the proxy.** If Bob enters his password while Alice is signed in to the proxy, and her email matches no account, Alice gets linked to Bob's account. `unlinkProxyAccount` undoes it, and also resets a link after the proxy changes someone's ID. Each link is logged with the account ID; show the link in the account's settings, or unlink on a password change, so its owner can undo one they didn't mean.
+- **A link is only the proxy's user ID.** The issuer isn't stored with it, so clear every account's `proxy_sub` when you change the proxy, its team or host, or the identity provider behind it.
 
 ## Web
 
@@ -177,6 +178,8 @@ if (isProxyRedirect(res)) {
   });
 }
 ```
+
+Use this only for endpoints that never redirect by themselves: any redirect counts as the proxy asking for a login, and recovery unregisters the service worker and deletes every cache before reloading.
 
 On logout with a `redirectTo`: show the loading screen, clear local and offline state, then `window.location.assign(redirectTo)`.
 
