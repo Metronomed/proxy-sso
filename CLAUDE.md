@@ -12,6 +12,7 @@ Auth-proxy SSO code shared by PlateCraft, FloorCraft, and CuteBooks, so it lives
 - ESM, `moduleResolution: nodenext` - relative imports use `.js` extensions.
 - Every `.ts` file starts with a one-line JSDoc `@file` header (copyright lives in `LICENSE`); every function, interface, and type has JSDoc; interfaces are `I`-prefixed with documented properties.
 - No framework or ORM dependencies. `jose` is the only runtime dependency.
+- Shared lint rules live in `oxlint.base.ts`, copied from the template repo. Don't edit it here; put this repo's own rules in `oxlint.config.ts`.
 - The account rules are security-critical (they stop one user capturing another's proxy identity). Any change needs a test in `accounts.test.ts`.
 
 ## Validation
